@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Safe House Staff</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+:root{--navy:#12305A;--navy2:#2B4C7E;--bg:#F3F5F8;--line:#E1E6ED;--muted:#556070;--ok:#15803D;--warn:#9A3412;--orange:#EA580C}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:'IBM Plex Sans Thai',system-ui,sans-serif;color:#18212E;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font-family:inherit;font-size:16px}
+.top{background:var(--navy);color:#fff;padding:12px;display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:5}
+.top a,.top button.back{width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:#fff;background:none;border:0}
+.top h1{font-size:18px;margin:0;font-weight:600}.top .sub{font-size:13px;color:#C9D6EA}
+.wrap{padding:14px 16px 28px;display:flex;flex-direction:column;gap:12px;max-width:520px;margin:0 auto}
+.card{background:#fff;border-radius:14px;padding:14px 16px;border:1px solid var(--line)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:54px;border:0;border-radius:12px;background:var(--navy);color:#fff;font-size:17px;font-weight:600;text-decoration:none}
+.btn.green{background:var(--ok)}.btn.ghost{background:#fff;color:var(--navy);border:1px solid #C5CED9}.btn:disabled{opacity:.5}
+.muted{color:var(--muted);font-size:13px}.err{color:#B91C1C;font-weight:600;font-size:14px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tile{background:#fff;border-radius:14px;padding:12px 4px;display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;color:#18212E;font-size:12.5px;font-weight:500;text-align:center;line-height:1.3;border:1px solid var(--line)}
+.tile i{width:44px;height:44px;border-radius:12px;background:#E6EDF7;color:var(--navy);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:20px}
+.pill{font-size:12px;font-weight:700;padding:2px 10px;border-radius:9px;display:inline-block}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500}
+label.f input,label.f select,label.f textarea{min-height:48px;border-radius:10px;border:1px solid #C5CED9;padding:10px 12px;background:#fff}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.day{display:flex;gap:12px;padding:10px 14px;background:#fff;border-radius:12px;border:1px solid var(--line);align-items:center}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.seg button{min-height:44px;border-radius:10px;border:1px solid #C5CED9;background:#fff;color:#3B4656;font-size:14px}
+.seg button.on{background:var(--navy);color:#fff;border-color:var(--navy);font-weight:600}
+.toast{position:fixed;left:16px;right:16px;bottom:20px;background:#18212E;color:#fff;padding:14px 16px;border-radius:12px;font-size:15px;z-index:20;display:none}
+.spin{width:22px;height:22px;border:3px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.demo{background:#FEF3C7;color:#713F12;text-align:center;font-size:12px;padding:4px}
+</style>
+</head>
+<body>
+<div id="demoBar" class="demo" hidden>โหมดทดลอง · ข้อมูลตัวอย่าง ยังไม่ต่อระบบจริง</div>
+<div id="app"><div class="wrap"><p class="muted">กำลังโหลด…</p></div></div>
+<div id="toast" class="toast" role="status"></div>
+<script>
+/* ===== ตั้งค่า ===== */
+const CONFIG = {
+  LIFF_ID: '2013246133-LMEWoe1i',          // ใส่ LIFF ID ตอนติดตั้ง
+  API_URL: 'https://script.google.com/macros/s/AKfycbw5_KXJq9HP238lcBb_9z5Vl_xzaQnLZBulsgtAHXzAec_M6ekb_HbwlrYV2eQIeoGw/exec'           // ใส่ URL ของ Apps Script Web app ตอนติดตั้ง
+};
+const DEMO = !CONFIG.LIFF_ID || /[?&]demo=1/.test(location.search);
+if (DEMO) document.getElementById('demoBar').hidden = false;
+
+/* ===== util ===== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Number(n || 0).toLocaleString('th-TH');
+const TH_M = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+const TH_D = ['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
+const dm = s => { const [y,m,d] = s.split('-').map(Number); return d + ' ' + TH_M[m-1]; };
+const thDate = s => { const [y,m,d] = s.split('-').map(Number); return d + ' ' + TH_M[m-1] + ' ' + String(y + 543).slice(2); };
+const wd = s => TH_D[new Date(s + 'T12:00:00+07:00').getDay()];
+const hm = iso => iso ? new Date(iso).toLocaleTimeString('th-TH', {hour:'2-digit', minute:'2-digit', timeZone:'Asia/Bangkok'}) : '';
+function toast(t, ms = 3000) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', ms); }
+const SITE_COLOR = ['#2563EB','#EA580C','#16A34A','#9333EA','#0891B2','#B45309'];
+const siteColor = id => SITE_COLOR[[...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % SITE_COLOR.length];
+
+/* ===== API ===== */
+let idToken = '';
+async function api(action, data = {}) {
+  if (DEMO) return demoApi(action, data);
+  const r = await fetch(CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, idToken, ...data }) });
+  const j = await r.json();
+  if (!j.ok && (j.error === 'token_invalid' || j.error === 'no_token')) { liff.login(); throw new Error('กำลังเข้าสู่ระบบใหม่'); }
+  return j;
+}
+
+/* ===== photo / gps / qr ===== */
+function takePhoto(facing = 'user') {
+  return new Promise((ok, no) => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', facing);
+    inp.onchange = () => { const f = inp.files[0]; if (!f) return no(new Error('ไม่ได้ถ่ายรูป')); compress(f).then(ok, no); };
+    inp.click();
+  });
+}
+function compress(file, max = 720, q = 0.6) {
+  return new Promise((ok, no) => {
+    const img = new Image(); const url = URL.createObjectURL(file);
+    img.onload = () => { const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', q)); };
+    img.onerror = () => no(new Error('อ่านรูปไม่ได้')); img.src = url;
+  });
+}
+function getGPS() {
+  return new Promise((ok, no) => {
+    if (DEMO) return ok({ lat: 14.9799, lng: 102.0978, accuracy: 12 });
+    if (!navigator.geolocation) return no(new Error('มือถือนี้อ่าน GPS ไม่ได้'));
+    navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) }),
+      e => no(new Error(e.code === 1 ? 'ยังไม่อนุญาตให้ LINE ใช้ตำแหน่ง — เปิดในตั้งค่ามือถือ' : 'อ่านตำแหน่งไม่ได้ ออกไปที่โล่งแล้วลองใหม่')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  });
+}
+async function scanQR() {
+  if (DEMO) return 'DEMO-QR-F21';
+  if (liff.isApiAvailable && liff.isApiAvailable('scanCodeV2')) { const r = await liff.scanCodeV2(); return r && r.value || ''; }
+  return prompt('สแกน QR ไม่ได้ในเครื่องนี้ พิมพ์รหัสป้อมที่อยู่ใต้ QR') || '';
+}
+
+/* ===== state & router ===== */
+const S = { me: null, today: null };
+const routes = {};
+function go(h) { location.hash = h; }
+window.addEventListener('hashchange', render);
+async function render() {
+  const h = (location.hash || '#home').slice(1).split('?')[0];
+  const fn = routes[h] || routes.home;
+  try { $('#app').innerHTML = await fn(); window.scrollTo(0, 0); bind(); }
+  catch (e) { $('#app').innerHTML = `<div class="wrap"><div class="card"><p class="err">${esc(e.message)}</p><button class="btn" onclick="render()">ลองใหม่</button></div></div>`; }
+}
+function hdr(title, sub = '', back = true) {
+  return `<div class="top">${back ? '<button class="back" aria-label="กลับ" onclick="history.length>1?history.back():go(\'home\')">‹</button>' : '<span style="width:8px"></span>'}<div><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div></div>`;
+}
+let binders = [];
+function on(sel, ev, fn) { binders.push([sel, ev, fn]); }
+function bind() { binders.forEach(([s, e, f]) => document.querySelectorAll(s).forEach(el => el.addEventListener(e, f))); binders = []; }
+
+/* ===== screens ===== */
+routes.home = async () => {
+  if (!S.me) S.me = await api('me');
+  if (!S.me.bound) return routes.bind();
+  if (S.me.needConsent) return routes.consent();
+  if (S.me.needFace) return routes.face();
+  const t = S.today = await api('today'); const e = t.emp; const sch = t.schedule; const site = t.site || {};
+  const state = t.state === 'in' ? `<span style="color:var(--ok);font-weight:600">● ลงเวลาเข้างานแล้ว ${hm(t.lastTime)}${t.lastPost ? ' · ' + esc(t.lastPost) : ''}</span>` : t.state === 'out' ? `<span class="muted">● ลงเวลาออกแล้ว ${hm(t.lastTime)}</span>` : `<span style="color:var(--warn);font-weight:600">● ยังไม่ได้ลงเวลาเข้างาน</span>`;
+  const btn = t.state === 'in' ? `<a class="btn" href="#checkin?out">ลงเวลาออกงาน</a>` : t.state === 'out' ? '' : `<a class="btn green" href="#checkin">📷 ลงเวลาเข้างาน${t.away ? 'ที่ ' + esc(site.name) : ''}</a>`;
+  const nav = site.lat ? `<a class="btn ghost" style="min-height:44px;font-size:14px" href="https://www.google.com/maps/dir/?api=1&destination=${site.lat},${site.lng}" target="_blank" rel="noopener">นำทาง</a>` : '';
+  const call = site.leaderPhone ? `<a class="btn ghost" style="min-height:44px;font-size:14px" href="tel:${esc(site.leaderPhone)}">โทรหัวหน้าชุด</a>` : '';
+  const tiles = [['schedule','🗓','ตารางงาน'],['worklog','⏱','ประวัติทำงาน'],['request?advance','💵','เบิกเงิน'],['request?spare','👤','เบิกค่าสแปร์'],['request?expense','🧾','เบิกค่าใช้จ่าย'],['request?leave','📅','ขอลา'],['request?equipment','👕','เบิกชุด / อุปกรณ์'],['myreq','📋','คำขอของฉัน']];
+  return `<div class="top" style="padding:18px 16px 50px;position:static"><div style="width:46px;height:46px;border-radius:23px;background:var(--navy2);display:flex;align-items:center;justify-content:center;font-weight:700">${esc((e.name || '').slice(0, 2))}</div><div><h1>สวัสดี ${esc(e.name)}</h1><div class="sub">${esc(e.code)} · ${esc(e.position || '')} · ประจำ ${esc(e.homeSite || '-')}</div></div></div>
+  <div class="wrap" style="margin-top:-40px">
+    <div class="card" style="padding:0;overflow:hidden;box-shadow:0 2px 10px rgba(18,48,90,.1)">
+      ${t.away ? `<div style="background:var(--orange);color:#fff;padding:12px 16px"><div style="font-size:13px">วันนี้ไปช่วยงานหน่วยงานอื่น</div><div style="font-size:18px;font-weight:700">${esc(site.name)} · ${esc(sch.shift)}</div></div>` : ''}
+      <div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+        <div class="row muted"><span>${sch ? wd(sch.date) + ' ' + thDate(sch.date) : 'วันนี้'}</span><span>${sch ? esc(sch.shift + ' ' + (sch.start || '') + '–' + (sch.end || '')) : 'ไม่มีในตารางงาน'}</span></div>
+        <div>${state}</div>${btn}
+        ${nav || call ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${nav}${call}</div>` : ''}
+        <div class="muted" style="text-align:center">ลงเวลาที่ ${esc(site.name || '-')} · ต้องอยู่ในรัศมี ${site.radius || 200} ม. · สแกน QR ป้อม · ถ่ายรูปหน้า</div>
+      </div></div>
+    <div style="font-weight:600;margin-top:6px">เมนู</div>
+    <div class="grid4">${tiles.map(([h, i, l]) => `<a class="tile" href="#${h}"><i aria-hidden="true">${i}</i>${l}</a>`).join('')}</div>
+  </div>`;
+};
+
+routes.bind = async () => {
+  on('#bindBtn', 'click', async ev => {
+    const b = ev.currentTarget; b.disabled = true; $('#bindErr').textContent = '';
+    try { const r = await api('bind', { code: $('#code').value, last4: $('#last4').value }); if (!r.ok) throw new Error(r.error); S.me = null; toast('ผูกบัญชีสำเร็จ'); go('home'); render(); }
+    catch (e) { $('#bindErr').textContent = e.message; } finally { b.disabled = false; }
+  });
+  return hdr('ผูกบัญชีพนักงาน', '', false) + `<div class="wrap">
+    <div><div style="font-size:20px;font-weight:700">ใส่รหัสเปิดใช้งาน</div><div class="muted" style="font-size:14px">รหัส 6 หลักจากหัวหน้าชุดหรือฝ่ายบุคคล (พนักงานใหม่ที่สมัครผ่านไลน์ ระบบผูกให้อัตโนมัติ)</div></div>
+    <div class="card" style="display:flex;flex-direction:column;gap:14px">
+      <label class="f">รหัสเปิดใช้งาน<input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="font-size:24px;letter-spacing:8px;text-align:center"></label>
+      <label class="f">เลข 4 ตัวท้ายบัตรประชาชน<input id="last4" inputmode="numeric" maxlength="4" style="font-size:22px;letter-spacing:8px;text-align:center"></label>
+      <p id="bindErr" class="err" role="alert"></p>
+      <button class="btn" id="bindBtn">ยืนยันและผูกบัญชี</button></div>
+    <p class="muted">รหัสใช้ได้ครั้งเดียว ภายใน 7 วัน · เปลี่ยนมือถือหรือบัญชี LINE ให้ติดต่อฝ่ายบุคคล</p></div>`;
+};
+
+routes.consent = async () => {
+  on('#okBtn', 'click', async ev => { if (![...document.querySelectorAll('.cs')].every(c => c.checked)) return toast('กรุณาติ๊กยินยอมทุกข้อ'); ev.currentTarget.disabled = true; await api('consent'); S.me.needConsent = false; render(); });
+  const items = [['รูปใบหน้า','ใช้ยืนยันตัวตนตอนลงเวลาเข้า-ออกงาน'],['ตำแหน่ง GPS','บันทึกเฉพาะตอนกดลงเวลาและสแกนจุดตรวจ ไม่ติดตามตลอดเวลา'],['ข้อมูลบัญชีธนาคาร','ใช้โอนค่าแรง เงินเบิก และค่าสแปร์'],['ข้อมูลการทำงาน','เวลาเข้า-ออก วันลา คำขอเบิก ใช้คิดค่าแรงและจัดเวร']];
+  return hdr('ยินยอมการใช้ข้อมูล', 'ตั้งค่าครั้งแรก 1/2', false) + `<div class="wrap"><div class="card"><div style="font-size:17px;font-weight:700">บริษัทจะเก็บและใช้ข้อมูลของคุณดังนี้</div><p class="muted">ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล (PDPA) ใช้เพื่อการจ้างงานกับบริษัท รักษาความปลอดภัย เซฟเฮ้าส์(ประเทศไทย) จำกัด เท่านั้น · ขอดูหรือขอลบข้อมูลได้ที่ฝ่ายบุคคล</p>
+    ${items.map(([a, b]) => `<label style="display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line)"><input type="checkbox" class="cs" style="width:22px;height:22px"><span><b>${a}</b><br><span class="muted">${b}</span></span></label>`).join('')}</div>
+    <button class="btn" id="okBtn">ยินยอมและไปต่อ</button></div>`;
+};
+
+routes.face = async () => {
+  on('#faceBtn', 'click', async ev => { const b = ev.currentTarget; try { const p = await takePhoto('user'); b.disabled = true; b.innerHTML = '<span class="spin"></span> กำลังบันทึก'; const r = await api('face', { photo: p }); if (!r.ok) throw new Error(r.error); S.me.needFace = false; toast('บันทึกรูปต้นแบบแล้ว'); render(); } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'ถ่ายรูปต้นแบบ'; } });
+  return hdr('ถ่ายรูปหน้าต้นแบบ', 'ตั้งค่าครั้งแรก 2/2', false) + `<div class="wrap"><div class="card" style="display:flex;flex-direction:column;gap:8px"><b>ถ่ายให้ผ่านในครั้งเดียว</b><span>✓ หน้าตรง มองกล้อง อยู่ในที่สว่าง</span><span>✓ ไม่สวมหมวก แว่นดำ หรือแมสก์</span><span class="muted">รูปนี้ใช้เทียบกับเซลฟี่ตอนลงเวลา</span></div><button class="btn" id="faceBtn">ถ่ายรูปต้นแบบ</button></div>`;
+};
+
+routes.checkin = async () => {
+  const out = location.hash.includes('?out'); const t = S.today || await api('today'); const site = t.site || {};
+  const steps = { gps: null, qr: '', photo: '' };
+  const paint = () => {
+    $('#sGps').innerHTML = steps.gps ? (steps.gps.err ? `<span class="err">${esc(steps.gps.err)}</span>` : `✓ ได้ตำแหน่งแล้ว (±${steps.gps.accuracy} ม.)`) : 'กำลังอ่านตำแหน่ง…';
+    $('#sQr').innerHTML = steps.qr ? `✓ ${esc(steps.qr)}` : '<span class="muted">ยังไม่ได้สแกน</span>';
+    $('#sPh').innerHTML = steps.photo ? `<img src="${steps.photo}" alt="รูปที่ถ่าย" style="width:72px;height:72px;object-fit:cover;border-radius:10px">` : '<span class="muted">ยังไม่ได้ถ่าย</span>';
+    $('#goBtn').disabled = !(steps.gps && !steps.gps.err && steps.photo);
+  };
+  const readGps = () => getGPS().then(g => { steps.gps = g; paint(); }, e => { steps.gps = { err: e.message }; paint(); });
+  setTimeout(() => { readGps(); paint(); }, 0);
+  on('#qrBtn', 'click', async () => { try { steps.qr = await scanQR(); paint(); } catch (e) { toast(e.message); } });
+  on('#phBtn', 'click', async () => { try { steps.photo = await takePhoto('user'); paint(); } catch (e) { toast(e.message); } });
+  on('#gpsBtn', 'click', () => { steps.gps = null; paint(); readGps(); });
+  on('#goBtn', 'click', async ev => {
+    const b = ev.currentTarget; b.disabled = true; b.innerHTML = '<span class="spin"></span> กำลังบันทึก'; $('#ciErr').textContent = '';
+    try {
+      const r = await api('checkin', { type: out ? 'out' : 'in', lat: steps.gps.lat, lng: steps.gps.lng, accuracy: steps.gps.accuracy, qr: steps.qr, photo: steps.photo });
+      if (!r.ok) throw new Error(r.error);
+      S.today = null; toast((out ? 'ลงเวลาออก ' : 'ลงเวลาเข้า ') + hm(r.time) + ' · ' + r.site + (r.spare ? ' · บันทึกค่าสแปร์ ' + fmt(r.spare.amount) + ' บาทให้แล้ว' : ''), 5000); go('home');
+    } catch (e) {
+      $('#ciErr').textContent = /Failed to fetch|NetworkError/.test(e.message) ? 'สัญญาณอินเทอร์เน็ตไม่พอ ลองใหม่อีกครั้ง (รูปและตำแหน่งยังอยู่)' : e.message;
+      b.disabled = false; b.textContent = out ? 'ยืนยันลงเวลาออก' : 'ยืนยันลงเวลาเข้า';
+    }
+  });
+  const step = (n, title, id, btn) => `<div class="card row"><div><div class="muted">ขั้นที่ ${n}</div><b>${title}</b><div id="${id}" style="margin-top:4px"></div></div>${btn}</div>`;
+  return hdr(out ? 'ลงเวลาออกงาน' : 'ลงเวลาเข้างาน', esc(site.name || '') + (t.schedule ? ' · ' + t.schedule.shift : '')) + `<div class="wrap">
+    ${step(1, 'ตำแหน่ง GPS', 'sGps', '<button class="btn ghost" id="gpsBtn" style="width:auto;min-height:44px;padding:0 14px;font-size:14px">อ่านใหม่</button>')}
+    ${step(2, 'สแกน QR ป้อม', 'sQr', '<button class="btn ghost" id="qrBtn" style="width:auto;min-height:44px;padding:0 14px;font-size:14px">สแกน</button>')}
+    ${step(3, 'ถ่ายรูปหน้า', 'sPh', '<button class="btn ghost" id="phBtn" style="width:auto;min-height:44px;padding:0 14px;font-size:14px">ถ่ายรูป</button>')}
+    <p id="ciErr" class="err" role="alert"></p>
+    <button class="btn green" id="goBtn" disabled>${out ? 'ยืนยันลงเวลาออก' : 'ยืนยันลงเวลาเข้า'}</button>
+    <p class="muted">เวลาที่บันทึกใช้เวลาจากระบบกลาง ไม่ใช้เวลาในมือถือ · รูปและพิกัดใช้ยืนยันการเข้างานเท่านั้น</p></div>`;
+};
+
+routes.schedule = async () => {
+  const q = new URLSearchParams(location.hash.split('?')[1] || ''); const r = await api('schedule', { from: q.get('from') || '' });
+  const prev = shiftWeek(r.from, -7), next = shiftWeek(r.from, 7);
+  const sites = {}; r.days.forEach(d => { if (d.site) sites[d.site.id] = sites[d.site.id] || { s: d.site, n: 0 }, d.site && sites[d.site.id].n++; });
+  const changed = r.days.filter(d => d.changed);
+  return hdr('ตารางงานของฉัน', 'สัปดาห์ ' + thDate(r.from) + ' – ' + thDate(r.days[6].date)) + `<div class="wrap">
+    ${changed.length ? `<div class="card" style="border-color:#FED7AA"><b>ตารางมีการเปลี่ยนแปลง ${changed.length} วัน</b><div class="muted">${changed.map(d => wd(d.date) + ' ' + thDate(d.date)).join(', ')}</div></div>` : ''}
+    <div class="row"><a class="btn ghost" style="width:44px;min-height:40px" href="#schedule?from=${prev}" aria-label="สัปดาห์ก่อน">‹</a><b>${Object.keys(sites).length > 1 ? Object.keys(sites).length + ' หน่วยงาน' : ''}</b><a class="btn ghost" style="width:44px;min-height:40px" href="#schedule?from=${next}" aria-label="สัปดาห์ถัดไป">›</a></div>
+    ${r.days.map(d => { const s = d.sched; if (!s || !d.site) return `<div class="day"><div style="width:56px;flex:none;text-align:center"><div class="muted">${wd(d.date)}</div><b>${dm(d.date)}</b></div><span class="muted">${s ? esc(s.shift) : 'วันหยุด / ยังไม่จัดเวร'}</span></div>`;
+      const c = siteColor(d.site.id);
+      return `<div class="day" style="border-left:5px solid ${c}${d.away ? ';background:#FFF7ED' : ''}"><div style="width:56px;flex:none;text-align:center"><div class="muted">${wd(d.date)}</div><b>${dm(d.date)}</b></div>
+      <div style="flex:1;min-width:0"><div><span class="pill" style="background:${c}22;color:${c}">${esc(d.site.name)}</span> <b>${esc(s.shift)}</b> ${d.away ? '<span class="pill" style="background:var(--orange);color:#fff">งานเพิ่ม</span>' : ''} ${d.changed ? '<span class="pill" style="background:#FFE4E6;color:#9F1239">เปลี่ยนใหม่</span>' : ''}</div>
+      <div class="muted">${esc((s.start || '') + '–' + (s.end || ''))}${s.replaceEmp ? ' · แทน ' + esc(s.replaceEmp) : ''}${s.note ? ' · ' + esc(s.note) : ''}</div></div>
+      <a href="https://www.google.com/maps/dir/?api=1&destination=${d.site.lat},${d.site.lng}" target="_blank" rel="noopener" aria-label="นำทางไป ${esc(d.site.name)}" style="width:40px;height:40px;border-radius:10px;background:#EEF2F7;display:flex;align-items:center;justify-content:center;text-decoration:none">📍</a></div>`; }).join('')}
+    <p class="muted">สายตรวจ/ผู้จัดการแก้ตารางแล้ว หน้านี้เปลี่ยนตามทันที และจะได้รับแจ้งทาง LINE</p></div>`;
+};
+function shiftWeek(from, n) { const d = new Date(from + 'T12:00:00+07:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+
+routes.worklog = async () => {
+  const q = new URLSearchParams(location.hash.split('?')[1] || ''); const r = await api('worklog', { round: q.get('round') || '' });
+  const prevR = (() => { const [y, m, h] = r.round.split('-').map(Number); if (h === 2) return `${y}-${String(m).padStart(2, '0')}-1`; const d = new Date(y, m - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-2`; })();
+  return hdr('ประวัติการทำงาน', 'รอบ ' + thDate(r.range[0]) + ' – ' + thDate(r.range[1])) + `<div class="wrap">
+    <div class="card" style="background:var(--navy);color:#fff;border:0"><div class="row"><div><div style="font-size:13px;color:#C9D6EA">ค่าแรงสะสม (ก่อนหัก)</div><div style="font-size:28px;font-weight:700">${fmt(r.totalPay)} บาท</div></div><div style="text-align:right"><div style="font-size:13px;color:#C9D6EA">ทำงานแล้ว</div><div style="font-size:22px;font-weight:700">${r.totalShifts} แรง</div></div></div>
+    <div class="muted" style="color:#C9D6EA;margin-top:6px">${r.totalHours} ชม. · มาสาย ${r.lates} · ${r.sites} หน่วยงาน · 1 แรง = ${fmt(r.perShift)} บาท</div></div>
+    <a class="btn ghost" style="min-height:40px;font-size:14px" href="#worklog?round=${prevR}">ดูรอบก่อนหน้า</a>
+    ${r.days.length ? r.days.map(d => `<div class="card" style="padding:10px 14px"><div class="row"><b>${wd(d.date)} ${thDate(d.date)} <span class="pill" style="background:${siteColor(d.site)}22;color:${siteColor(d.site)}">${esc(d.site)}</span>${String(d.flags).includes('late_') ? ' <span class="pill" style="background:#FFEDD5;color:#9A3412">สาย</span>' : ''}</b><b>${fmt(d.pay)} ฿</b></div><div class="row muted"><span>${esc(d.post || '-')} · เข้า ${d.in || '-'} · ออก ${d.out || '-'}</span><span>${d.shifts} แรง</span></div></div>`).join('') : '<p class="muted">ยังไม่มีการลงเวลาในรอบนี้</p>'}
+    <p class="muted">ยอดจริงหลังหักเงินเบิก/ประกันสังคม ดูในสลิปเงินเดือน · เวลาไม่ถูกต้อง แจ้งหัวหน้าชุด</p></div>`;
+};
+
+const REQ = {
+  advance: { t: 'เบิกเงิน', sub: ['เงินเบิกรายสัปดาห์', 'เงินเบิกฉุกเฉิน'], money: 1 },
+  spare: { t: 'เบิกค่าสแปร์', sub: ['แทนงานคนขาด/ลา', 'ทำงานนอกระบบ'], money: 1, date: 1 },
+  expense: { t: 'เบิกค่าใช้จ่าย', sub: ['ค่าน้ำมันส่วนกลาง', 'ค่าห้องพัก', 'อื่นๆ'], money: 1, photo: 1 },
+  leave: { t: 'ขอลา', sub: ['ลากิจ', 'ลาป่วย', 'ลาพักร้อน'], date: 1, photo: 1 },
+  equipment: { t: 'เบิกชุด / อุปกรณ์', sub: ['อุปกรณ์ส่วนกลาง (ไม่หักเงิน)', 'ชุด/ของส่วนตัว (หักค่าแรง)'], photo: 1 }
+};
+routes.request = async () => {
+  const k = (location.hash.split('?')[1] || 'advance'); const R = REQ[k] || REQ.advance; const e = (S.me && S.me.emp) || {};
+  const photos = [];
+  on('.subb', 'click', ev => { document.querySelectorAll('.subb').forEach(x => x.classList.remove('on')); ev.currentTarget.classList.add('on'); });
+  on('#phAdd', 'click', async () => { try { photos.push(await takePhoto('environment')); $('#phList').innerHTML = photos.map(p => `<img src="${p}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px">`).join(''); } catch (er) { toast(er.message); } });
+  on('#sendBtn', 'click', async ev => {
+    const b = ev.currentTarget; $('#rqErr').textContent = ''; const sub = (document.querySelector('.subb.on') || {}).textContent || '';
+    const data = { type: k, subtype: sub, amount: $('#amt') ? $('#amt').value : '', date: $('#dt') ? $('#dt').value : '', reason: $('#rs').value, photos };
+    if (R.money && !(Number(String(data.amount).replace(/,/g, '')) > 0)) return $('#rqErr').textContent = 'ใส่จำนวนเงิน';
+    if (R.date && !data.date) return $('#rqErr').textContent = 'เลือกวันที่';
+    if (k === 'leave' && sub === 'ลาป่วย' && !photos.length) toast('ลาป่วยเกิน 2 วัน ควรแนบใบรับรองแพทย์');
+    b.disabled = true; b.innerHTML = '<span class="spin"></span> กำลังส่ง';
+    try { const r = await api('request', data); if (!r.ok) throw new Error(r.error); toast('ส่งคำขอแล้ว รอแอดมินตรวจ · แจ้งผลทาง LINE'); go('myreq'); }
+    catch (er) { $('#rqErr').textContent = er.message; b.disabled = false; b.textContent = 'ส่งคำขอ'; }
+  });
+  return hdr(R.t) + `<div class="wrap">
+    <div class="seg" style="grid-template-columns:repeat(${R.sub.length},minmax(0,1fr))">${R.sub.map((s, i) => `<button class="subb${i ? '' : ' on'}" type="button">${s}</button>`).join('')}</div>
+    ${k === 'advance' && e.weeklyUntil ? `<div class="card" style="background:#FEF3C7;border-color:#FDE68A;font-size:13px">เบิกรายสัปดาห์ได้ถึง ${thDate(e.weeklyUntil)} (2 เดือนแรก) หลังจากนั้นเบิกฉุกเฉิน</div>` : ''}
+    <div class="card" style="display:flex;flex-direction:column;gap:14px">
+      ${R.money ? '<label class="f">จำนวนเงิน (บาท)<input id="amt" inputmode="decimal" style="font-size:22px;font-weight:600"></label>' : ''}
+      ${R.date ? '<label class="f">' + (k === 'leave' ? 'วันที่ลา' : 'วันที่ทำงาน') + '<input id="dt" type="date"></label>' : ''}
+      ${R.money ? `<div><div style="font-size:14px;font-weight:500">รับเงินทาง</div><div class="muted">${e.bankAcctMasked ? 'โอนเข้า ' + esc(e.bankName) + ' ' + esc(e.bankAcctMasked) : 'เงินสด (ยังไม่มีบัญชีในระบบ)'}</div></div>` : ''}
+      <label class="f">${k === 'equipment' ? 'รายการที่ต้องการ (เช่น วิทยุ 1, ไฟฉาย 2)' : 'เหตุผล / รายละเอียด'}<textarea id="rs" rows="3"></textarea></label>
+      ${R.photo ? '<div><button class="btn ghost" id="phAdd" type="button" style="min-height:44px;font-size:14px">📷 แนบรูป ' + (k === 'leave' ? 'ใบรับรองแพทย์' : 'ใบเสร็จ / ของชำรุด') + '</button><div id="phList" style="display:flex;gap:8px;margin-top:8px"></div></div>' : ''}
+    </div>
+    <p id="rqErr" class="err" role="alert"></p>
+    <button class="btn" id="sendBtn">ส่งคำขอ</button>
+    <p class="muted">${k === 'spare' ? 'งานสแปร์ที่อยู่ในตารางงาน ระบบบันทึกให้อัตโนมัติตอนลงเวลาออก ใช้หน้านี้เฉพาะงานด่วนที่ไม่อยู่ในตาราง' : 'ผ่าน 2 ขั้น: แอดมินตรวจ → ผู้บริหารอนุมัติ · แจ้งผลทาง LINE'}</p></div>`;
+};
+
+routes.myreq = async () => {
+  const r = await api('myRequests');
+  const col = s => /ไม่อนุมัติ/.test(s) ? ['#FFE4E6', '#9F1239'] : /จ่ายแล้ว|อนุมัติสั่งจ่าย/.test(s) ? ['#DCFCE7', '#166534'] : ['#FEF3C7', '#854D0E'];
+  return hdr('คำขอของฉัน') + `<div class="wrap">${r.items.length ? r.items.map(i => { const [b, c] = col(i.status); return `<div class="card" style="padding:12px 14px"><div class="row"><b>${esc(i.type)} ${esc(i.subtype)}</b><span class="pill" style="background:${b};color:${c}">${esc(i.status)}</span></div><div class="row muted"><span>${i.date ? thDate(i.date) : ''} · ${esc(i.id)}</span><span>${i.amount ? fmt(i.amount) + ' บาท' : ''}</span></div>${i.note ? `<div class="muted" style="color:#9F1239">หมายเหตุ: ${esc(i.note)}</div>` : ''}</div>`; }).join('') : '<p class="muted">ยังไม่มีคำขอ</p>'}</div>`;
+};
+
+/* ===== demo api ===== */
+function demoApi(a, d) {
+  const today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
+  const D = window.__demo = window.__demo || { bound: true, consent: true, face: true, state: 'none', reqs: [{ id: 'RQ1a2b3c4d', type: 'เบิกเงิน', subtype: 'เงินเบิกรายสัปดาห์', amount: 500, date: today, status: 'รอผู้บริหารอนุมัติ' }] };
+  const emp = { code: 'SH-0012', name: 'สมชาย ใจดี', position: 'สายตรวจ', homeSite: 'PCS', bankName: 'กสิกรไทย', bankAcctMasked: 'xxx-x-x482-x', weeklyUntil: '' };
+  const site = { id: 'PCS', name: 'PCS', lat: 14.9799, lng: 102.0978, radius: 200, leaderPhone: '0000000000' };
+  const sites = [site, { id: 'BRM', name: 'บุรีรัมย์', lat: 14.99, lng: 103.1, radius: 300 }];
+  const wait = v => new Promise(r => setTimeout(() => r(v), 300));
+  if (a === 'me') return wait({ ok: true, bound: D.bound, emp, needConsent: !D.consent, needFace: !D.face });
+  if (a === 'bind') { D.bound = true; return wait({ ok: true }); }
+  if (a === 'consent') { D.consent = true; return wait({ ok: true }); }
+  if (a === 'face') { D.face = true; return wait({ ok: true }); }
+  if (a === 'today') return wait({ ok: true, emp, schedule: { id: 's1', date: today, siteId: 'PCS', shift: 'กะกลางวัน', start: '07:00', end: '19:00' }, site, away: false, state: D.state, lastTime: D.last || '', lastPost: D.state !== 'none' ? 'F21 ประตูหน้า' : '' });
+  if (a === 'checkin') { D.state = d.type === 'out' ? 'out' : 'in'; D.last = new Date().toISOString(); return wait({ ok: true, type: d.type, time: D.last, site: 'PCS', distance: 35, post: 'F21' }); }
+  if (a === 'schedule') { const m = new Date(today + 'T12:00:00Z'); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); const from = d.from || m.toISOString().slice(0, 10);
+    const days = [...Array(7)].map((_, i) => { const x = new Date(from + 'T12:00:00Z'); x.setDate(x.getDate() + i); const ds = x.toISOString().slice(0, 10); if (i === 4) return { date: ds, sched: null }; const s2 = i === 1 ? sites[1] : site; return { date: ds, site: s2, away: i === 1, changed: i === 2, sched: { shift: i === 2 ? 'กะกลางคืน' : 'กะกลางวัน', start: i === 2 ? '19:00' : '07:00', end: i === 2 ? '07:00' : '19:00' } }; });
+    return wait({ ok: true, from, days }); }
+  if (a === 'worklog') return wait({ ok: true, round: '2026-12-1', range: ['2026-12-01', '2026-12-15'], perShift: 640, totalShifts: 3.5, totalHours: 42, lates: 1, sites: 2, totalPay: 2240, days: [{ date: '2026-12-01', site: 'PCS', post: 'F21', in: '06:52', out: '19:03', shifts: 1, pay: 640, flags: '' }, { date: '2026-12-02', site: 'PCS', post: 'F25', in: '07:12', out: '19:00', shifts: 1, pay: 640, flags: 'late_12' }, { date: '2026-12-03', site: 'บุรีรัมย์', post: 'ป้อม 1', in: '18:50', out: '07:02', shifts: 1, pay: 640, flags: '' }, { date: '2026-12-04', site: 'PCS', post: 'F21', in: '06:57', out: '13:00', shifts: 0.5, pay: 320, flags: '' }] });
+  if (a === 'request') { D.reqs.unshift({ id: 'RQ' + Math.random().toString(16).slice(2, 10), type: REQ[d.type].t, subtype: d.subtype, amount: d.amount, date: d.date || today, status: 'รอแอดมินตรวจ' }); return wait({ ok: true }); }
+  if (a === 'myRequests') return wait({ ok: true, items: D.reqs });
+  return wait({ ok: false, error: 'demo' });
+}
+
+/* ===== boot ===== */
+(async () => {
+  try {
+    if (!DEMO) { await liff.init({ liffId: CONFIG.LIFF_ID }); if (!liff.isLoggedIn()) return liff.login(); idToken = liff.getIDToken(); }
+    render();
+  } catch (e) { $('#app').innerHTML = `<div class="wrap"><div class="card"><p class="err">เปิดแอปไม่สำเร็จ: ${esc(e.message)}</p><p class="muted">ปิดแล้วเปิดใหม่จากเมนูใน LINE</p></div></div>`; }
+})();
+</script>
+</body>
+</html>
