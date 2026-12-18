@@ -71,7 +71,8 @@ async function api(action, data = {}) {
   if (DEMO) return demoApi(action, data);
   const r = await fetch(CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, idToken, ...data }) });
   const j = await r.json();
-  if (!j.ok && (j.error === 'token_invalid' || j.error === 'no_token')) { liff.login(); throw new Error('กำลังเข้าสู่ระบบใหม่'); }
+  if (!j.ok && (j.error === 'token_invalid' || j.error === 'no_token')) { if (!sessionStorage.getItem('relog')) { sessionStorage.setItem('relog', '1'); liff.login(); throw new Error('กำลังเข้าสู่ระบบใหม่'); } throw new Error('เข้าสู่ระบบ LINE ไม่สำเร็จ — ปิดแอปแล้วเปิดใหม่ ถ้ายังไม่ได้ แจ้งฝ่ายบุคคล'); }
+  if (j.ok) sessionStorage.removeItem('relog');
   return j;
 }
 
@@ -80,6 +81,7 @@ function takePhoto(facing = 'user') {
   return new Promise((ok, no) => {
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', facing);
     inp.onchange = () => { const f = inp.files[0]; if (!f) return no(new Error('ไม่ได้ถ่ายรูป')); compress(f).then(ok, no); };
+    inp.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'; document.body.appendChild(inp); setTimeout(() => inp.remove(), 600000);
     inp.click();
   });
 }
@@ -87,7 +89,7 @@ function compress(file, max = 720, q = 0.6) {
   return new Promise((ok, no) => {
     const img = new Image(); const url = URL.createObjectURL(file);
     img.onload = () => { const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', q)); };
-    img.onerror = () => no(new Error('อ่านรูปไม่ได้')); img.src = url;
+    img.onerror = () => { URL.revokeObjectURL(url); if (file.size > 1400000) return no(new Error('อ่านรูปไม่ได้ ลองถ่ายใหม่')); const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(new Error('อ่านรูปไม่ได้')); fr.readAsDataURL(file); }; img.src = url;
   });
 }
 function getGPS() {
