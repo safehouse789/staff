@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Safe House Staff</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <style>
 :root{--navy:#12305A;--navy2:#2B4C7E;--bg:#F3F5F8;--line:#E1E6ED;--muted:#556070;--ok:#15803D;--warn:#9A3412;--orange:#EA580C}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);font-family:'IBM Plex Sans Thai',system-ui,sans-serif;color:#18212E;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);font-family:system-ui,-apple-system,'Sukhumvit Set','Thonburi','Noto Sans Thai',sans-serif;color:#18212E;-webkit-text-size-adjust:100%}
 button,input,select,textarea{font-family:inherit;font-size:16px}
 .top{background:var(--navy);color:#fff;padding:12px;display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:5}
 .top a,.top button.back{width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:#fff;background:none;border:0}
@@ -115,8 +115,9 @@ window.addEventListener('hashchange', render);
 async function render() {
   const h = (location.hash || '#home').slice(1).split('?')[0];
   const fn = routes[h] || routes.home;
-  try { $('#app').innerHTML = await fn(); window.scrollTo(0, 0); bind(); }
-  catch (e) { $('#app').innerHTML = `<div class="wrap"><div class="card"><p class="err">${esc(e.message)}</p><button class="btn" onclick="render()">ลองใหม่</button></div></div>`; }
+  const tm = setTimeout(() => { const b = document.querySelector('#app .wrap'); if (b) b.style.opacity = '.45'; if (!document.getElementById('ld')) document.body.insertAdjacentHTML('beforeend', '<div id="ld" style="position:fixed;top:0;left:0;right:0;height:3px;background:#15803D;z-index:30"></div>'); }, 120);
+  try { const html = await fn(); clearTimeout(tm); document.getElementById('ld')?.remove(); $('#app').innerHTML = html; window.scrollTo(0, 0); bind(); }
+  catch (e) { clearTimeout(tm); document.getElementById('ld')?.remove(); $('#app').innerHTML = `<div class="wrap"><div class="card"><p class="err">${esc(e.message)}</p><button class="btn" onclick="render()">ลองใหม่</button></div></div>`; }
 }
 function hdr(title, sub = '', back = true) {
   return `<div class="top">${back ? '<button class="back" aria-label="กลับหน้าหลัก" onclick="location.replace(\'#home\')">‹</button>' : '<span style="width:8px"></span>'}<div style="flex:1;min-width:0"><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>${back ? '<button class="home" onclick="location.replace(\'#home\')">⌂ หน้าหลัก</button>' : ''}</div>`;
@@ -126,12 +127,21 @@ function on(sel, ev, fn) { binders.push([sel, ev, fn]); }
 function bind() { binders.forEach(([s, e, f]) => document.querySelectorAll(s).forEach(el => el.addEventListener(e, f))); binders = []; }
 
 /* ===== screens ===== */
+const lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+async function homeData() {
+  if (S.homeFresh) { const h = S.homeFresh; S.homeFresh = null; return h; }
+  const c = DEMO ? null : lsGet('sh_home');
+  const get = () => api('home').then(h => { if (h.ok && h.bound && !h.needConsent && !h.needFace) lsSet('sh_home', h); return h; });
+  if (c) { get().then(h => { if (h.ok && JSON.stringify(h) !== JSON.stringify(c) && (location.hash || '#home').startsWith('#home')) { S.homeFresh = h; render(); } }).catch(() => {}); return c; }
+  return get();
+}
 routes.home = async () => {
-  if (!S.me) S.me = await api('me');
-  if (!S.me.bound) return routes.bind();
-  if (S.me.needConsent) return routes.consent();
-  if (S.me.needFace) return routes.face();
-  const t = S.today = await api('today'); const e = t.emp; const sch = t.schedule; const site = t.site || {};
+  const h = S.me = await homeData();
+  if (!h.bound) { localStorage.removeItem('sh_home'); return routes.bind(); }
+  if (h.needConsent) return routes.consent();
+  if (h.needFace) return routes.face();
+  const t = S.today = h; const e = t.emp; const sch = t.schedule; const site = t.site || {};
   const state = t.state === 'in' ? `<span style="color:var(--ok);font-weight:600">● ลงเวลาเข้างานแล้ว ${hm(t.lastTime)}${t.lastPost ? ' · ' + esc(t.lastPost) : ''}</span>` : t.state === 'out' ? `<span class="muted">● ลงเวลาออกแล้ว ${hm(t.lastTime)}</span>` : `<span style="color:var(--warn);font-weight:600">● ยังไม่ได้ลงเวลาเข้างาน</span>`;
   const btn = t.state === 'in' ? `<a class="btn" href="#checkin?out">ลงเวลาออกงาน</a>` : t.state === 'out' ? '' : `<a class="btn green" href="#checkin">📷 ลงเวลาเข้างาน${t.away ? 'ที่ ' + esc(site.name) : ''}</a>`;
   const nav = site.lat ? `<a class="btn ghost" style="min-height:44px;font-size:14px" href="https://www.google.com/maps/dir/?api=1&destination=${site.lat},${site.lng}" target="_blank" rel="noopener">นำทาง</a>` : '';
@@ -200,7 +210,7 @@ routes.checkin = async () => {
     try {
       const r = await api('checkin', { type: out ? 'out' : 'in', lat: steps.gps.lat, lng: steps.gps.lng, accuracy: steps.gps.accuracy, qr: steps.qr, photo: steps.photo });
       if (!r.ok) throw new Error(r.error);
-      S.today = null; toast((out ? 'ลงเวลาออก ' : 'ลงเวลาเข้า ') + hm(r.time) + ' · ' + r.site + (r.spare ? ' · บันทึกค่าสแปร์ ' + fmt(r.spare.amount) + ' บาทให้แล้ว' : ''), 5000); go('home');
+      S.today = null; localStorage.removeItem('sh_home'); toast((out ? 'ลงเวลาออก ' : 'ลงเวลาเข้า ') + hm(r.time) + ' · ' + r.site + (r.spare ? ' · บันทึกค่าสแปร์ ' + fmt(r.spare.amount) + ' บาทให้แล้ว' : ''), 5000); go('home');
     } catch (e) {
       $('#ciErr').textContent = /Failed to fetch|NetworkError/.test(e.message) ? 'สัญญาณอินเทอร์เน็ตไม่พอ ลองใหม่อีกครั้ง (รูปและตำแหน่งยังอยู่)' : e.message;
       b.disabled = false; b.textContent = out ? 'ยืนยันลงเวลาออก' : 'ยืนยันลงเวลาเข้า';
@@ -300,6 +310,7 @@ function demoApi(a, d) {
   if (a === 'bind') { D.bound = true; return wait({ ok: true }); }
   if (a === 'consent') { D.consent = true; return wait({ ok: true }); }
   if (a === 'face') { D.face = true; return wait({ ok: true }); }
+  if (a === 'home') return demoApi('today', d).then(t => Object.assign(t, { bound: D.bound, needConsent: !D.consent, needFace: !D.face }));
   if (a === 'today') return wait({ ok: true, emp, schedule: { id: 's1', date: today, siteId: 'PCS', shift: 'กะกลางวัน', start: '07:00', end: '19:00' }, site, away: false, state: D.state, lastTime: D.last || '', lastPost: D.state !== 'none' ? 'F21 ประตูหน้า' : '' });
   if (a === 'checkin') { D.state = d.type === 'out' ? 'out' : 'in'; D.last = new Date().toISOString(); return wait({ ok: true, type: d.type, time: D.last, site: 'PCS', distance: 35, post: 'F21' }); }
   if (a === 'schedule') { const m = new Date(today + 'T12:00:00Z'); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); const from = d.from || m.toISOString().slice(0, 10);
