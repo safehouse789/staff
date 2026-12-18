@@ -14,6 +14,7 @@ body{margin:0;background:var(--bg);font-family:'IBM Plex Sans Thai',system-ui,sa
 button,input,select,textarea{font-family:inherit;font-size:16px}
 .top{background:var(--navy);color:#fff;padding:12px;display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:5}
 .top a,.top button.back{width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:#fff;background:none;border:0}
+.top button.home{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:10px;padding:0 14px;height:40px;font-size:14px;font-weight:600;white-space:nowrap;flex:none}
 .top h1{font-size:18px;margin:0;font-weight:600}.top .sub{font-size:13px;color:#C9D6EA}
 .wrap{padding:14px 16px 28px;display:flex;flex-direction:column;gap:12px;max-width:520px;margin:0 auto}
 .card{background:#fff;border-radius:14px;padding:14px 16px;border:1px solid var(--line)}
@@ -118,7 +119,7 @@ async function render() {
   catch (e) { $('#app').innerHTML = `<div class="wrap"><div class="card"><p class="err">${esc(e.message)}</p><button class="btn" onclick="render()">ลองใหม่</button></div></div>`; }
 }
 function hdr(title, sub = '', back = true) {
-  return `<div class="top">${back ? '<button class="back" aria-label="กลับ" onclick="history.length>1?history.back():go(\'home\')">‹</button>' : '<span style="width:8px"></span>'}<div><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div></div>`;
+  return `<div class="top">${back ? '<button class="back" aria-label="กลับหน้าหลัก" onclick="location.replace(\'#home\')">‹</button>' : '<span style="width:8px"></span>'}<div style="flex:1;min-width:0"><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>${back ? '<button class="home" onclick="location.replace(\'#home\')">⌂ หน้าหลัก</button>' : ''}</div>`;
 }
 let binders = [];
 function on(sel, ev, fn) { binders.push([sel, ev, fn]); }
