@@ -78,19 +78,21 @@ async function api(action, data = {}) {
 }
 
 /* ===== photo / gps / qr ===== */
-function takePhoto(facing = 'user') {
+const stampTime = () => new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function stampImg(g, w, h, lines) { const fs = Math.max(16, Math.round(w / 24)), lh = Math.round(fs * 1.35), band = lines.length * lh + Math.round(fs * 0.7); g.fillStyle = 'rgba(0,0,0,.58)'; g.fillRect(0, h - band, w, band); g.fillStyle = '#fff'; lines.forEach((t, i) => { g.font = (i ? '500 ' : '700 ') + (i ? Math.round(fs * 0.85) : fs) + 'px system-ui,-apple-system,sans-serif'; g.fillText(t, Math.round(fs * 0.6), h - band + Math.round(fs * 1.15) + i * lh); }); }
+function takePhoto(facing = 'user', stampFn) {
   return new Promise((ok, no) => {
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', facing);
-    inp.onchange = () => { const f = inp.files[0]; if (!f) return no(new Error('ไม่ได้ถ่ายรูป')); compress(f).then(ok, no); };
+    inp.onchange = () => { const f = inp.files[0]; if (!f) return no(new Error('ไม่ได้ถ่ายรูป')); if (stampFn && f.lastModified && Date.now() - f.lastModified > 3 * 60000) return no(new Error('ต้องถ่ายรูปใหม่ตอนนี้ ใช้รูปเก่าในเครื่องไม่ได้')); compress(f, 720, 0.6, stampFn ? stampFn() : null).then(ok, no); };
     inp.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'; document.body.appendChild(inp); setTimeout(() => inp.remove(), 600000);
     inp.click();
   });
 }
-function compress(file, max = 720, q = 0.6) {
+function compress(file, max = 720, q = 0.6, lines) {
   return new Promise((ok, no) => {
     const img = new Image(); const url = URL.createObjectURL(file);
-    img.onload = () => { const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', q)); };
-    img.onerror = () => { URL.revokeObjectURL(url); if (file.size > 1400000) return no(new Error('อ่านรูปไม่ได้ ลองถ่ายใหม่')); const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(new Error('อ่านรูปไม่ได้')); fr.readAsDataURL(file); }; img.src = url;
+    img.onload = () => { const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height); if (lines && lines.length) stampImg(g, c.width, c.height, lines); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', q)); };
+    img.onerror = () => { URL.revokeObjectURL(url); if (lines || file.size > 1400000) return no(new Error('อ่านรูปไม่ได้ ลองถ่ายใหม่')); const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(new Error('อ่านรูปไม่ได้')); fr.readAsDataURL(file); }; img.src = url;
   });
 }
 function getGPS() {
@@ -187,7 +189,7 @@ routes.consent = async () => {
 };
 
 routes.face = async () => {
-  on('#faceBtn', 'click', async ev => { const b = ev.currentTarget; try { const p = await takePhoto('user'); b.disabled = true; b.innerHTML = '<span class="spin"></span> กำลังบันทึก'; const r = await api('face', { photo: p }); if (!r.ok) throw new Error(r.error); S.me.needFace = false; toast('บันทึกรูปต้นแบบแล้ว'); render(); } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'ถ่ายรูปต้นแบบ'; } });
+  on('#faceBtn', 'click', async ev => { const b = ev.currentTarget; try { const p = await takePhoto('user', () => { const e = (S.me && S.me.emp) || {}; return [stampTime(), ('รูปต้นแบบ · ' + (e.code || '') + ' ' + (e.name || '')).trim()]; }); b.disabled = true; b.innerHTML = '<span class="spin"></span> กำลังบันทึก'; const r = await api('face', { photo: p }); if (!r.ok) throw new Error(r.error); S.me.needFace = false; toast('บันทึกรูปต้นแบบแล้ว'); render(); } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'ถ่ายรูปต้นแบบ'; } });
   return hdr('ถ่ายรูปหน้าต้นแบบ', 'ตั้งค่าครั้งแรก 2/2', false) + `<div class="wrap"><div class="card" style="display:flex;flex-direction:column;gap:8px"><b>ถ่ายให้ผ่านในครั้งเดียว</b><span>✓ หน้าตรง มองกล้อง อยู่ในที่สว่าง</span><span>✓ ไม่สวมหมวก แว่นดำ หรือแมสก์</span><span class="muted">รูปนี้ใช้เทียบกับเซลฟี่ตอนลงเวลา</span></div><button class="btn" id="faceBtn">ถ่ายรูปต้นแบบ</button></div>`;
 };
 
@@ -203,12 +205,12 @@ routes.checkin = async () => {
   const readGps = () => getGPS().then(g => { steps.gps = g; paint(); }, e => { steps.gps = { err: e.message }; paint(); });
   setTimeout(() => { readGps(); paint(); }, 0);
   on('#qrBtn', 'click', async () => { try { steps.qr = await scanQR(); paint(); } catch (e) { toast(e.message); } });
-  on('#phBtn', 'click', async () => { try { steps.photo = await takePhoto('user'); paint(); } catch (e) { toast(e.message); } });
+  on('#phBtn', 'click', async () => { try { steps.photo = await takePhoto('user', () => { steps.shotAt = new Date().toISOString(); const e = (S.me && S.me.emp) || {}; const g = steps.gps && !steps.gps.err ? ' · ' + steps.gps.lat.toFixed(5) + ', ' + steps.gps.lng.toFixed(5) : ''; return [stampTime(), (out ? 'ออกงาน · ' : 'เข้างาน · ') + (site.name || '') + g, ((e.code || '') + ' ' + (e.name || '')).trim()]; }); paint(); } catch (e) { toast(e.message); } });
   on('#gpsBtn', 'click', () => { steps.gps = null; paint(); readGps(); });
   on('#goBtn', 'click', async ev => {
     const b = ev.currentTarget; b.disabled = true; b.innerHTML = '<span class="spin"></span> กำลังบันทึก'; $('#ciErr').textContent = '';
     try {
-      const r = await api('checkin', { type: out ? 'out' : 'in', lat: steps.gps.lat, lng: steps.gps.lng, accuracy: steps.gps.accuracy, qr: steps.qr, photo: steps.photo });
+      const r = await api('checkin', { type: out ? 'out' : 'in', lat: steps.gps.lat, lng: steps.gps.lng, accuracy: steps.gps.accuracy, qr: steps.qr, photo: steps.photo, shotAt: steps.shotAt });
       if (!r.ok) throw new Error(r.error);
       S.today = null; localStorage.removeItem('sh_home'); toast((out ? 'ลงเวลาออก ' : 'ลงเวลาเข้า ') + hm(r.time) + ' · ' + r.site + (r.spare ? ' · บันทึกค่าสแปร์ ' + fmt(r.spare.amount) + ' บาทให้แล้ว' : ''), 5000); go('home');
     } catch (e) {
